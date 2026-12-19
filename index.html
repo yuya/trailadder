@@ -290,6 +290,8 @@ html.demo #democredit{display:block}
 #stage.tall .slide .scrim{display:none}
 #stage.tall .slide .ambw{display:block;position:absolute;left:0;right:0;top:var(--vb);bottom:0;overflow:hidden}
 #stage.tall .slide .amb{position:absolute;inset:-25%;background:#000 center/cover no-repeat;filter:blur(30px) brightness(.34) saturate(1.2)}
+/* フルスクリーン（拡大ボタンがオンのあいだ）は、ぼかした背景をやめて黒にする */
+#stage.bfon #ambient,#stage.bfon.tall .slide .ambw{display:none}
 #stage.tall .meta{top:calc(var(--vb) + 18px);bottom:calc(var(--railh) + var(--gb) + 40px);right:var(--gr);max-width:none;gap:8px;overflow:hidden;
   -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 28px),transparent)}
 #stage.tall .meta>*{flex-shrink:0}   /* a long synopsis is cut off by the mask; the title never gives way */
