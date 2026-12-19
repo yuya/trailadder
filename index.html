@@ -383,7 +383,7 @@ input,textarea,[contenteditable]{text-autospace:no-autospace}
   <div id="progress"><i></i></div>
 
   <header id="top" class="h">
-    <a class="brand" href="/" aria-label="trailadder（最初から観る）"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#141418"/><g transform="translate(8.080 27.000) scale(0.01467 -0.01467)"><path fill="#FFFFFF" d="M664 724H484V0H208V724H70V1000H208V1314H484V1000H664Z"/><path fill="#FFC93A" transform="translate(614 0)" d="M120 0V1500H396V0Z"/></g></svg><span class="wm">trai<span class="lad">ladder</span></span></a>
+    <a class="brand" href="/" aria-label="Trailadder（最初から観る）"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#141418"/><g transform="translate(6.203 25.150) scale(0.01220 -0.01220)"><path fill="#FFFFFF" d="M1180 1400V1124H768V0H492V1124H80V1400Z"/><path fill="#FFC93A" transform="translate(1130 0)" d="M120 0V1500H396V0Z"/></g></svg><span class="wm">Trai<span class="lad">ladder</span></span></a>
     <div class="chips" id="chips" role="group" aria-label="作品の絞り込み"></div>
     <div class="tools">
       <button class="ib" id="bSound" type="button" aria-label="音を出す">
@@ -788,7 +788,7 @@ function ytTitle(up) {
   else ytTitleT = setTimeout(() => stage.classList.remove('ytt'), 3500);   // 再生が続くと、YouTube の題名は3秒ほどで消える
 }
 const P = {
-  yt: null, ready: false, creating: false, state: -1, key: null, want: null, muted: true, stallT: 0, apiP: null, capKey: null,
+  yt: null, ready: false, creating: false, state: -1, key: null, want: null, muted: coarse, autoMuted: false, stallT: 0, apiP: null, capKey: null,
   api() {
     if (this.apiP) return this.apiP;
     this.apiP = new Promise((res, rej) => {
@@ -832,7 +832,17 @@ const P = {
   onReady() {
     this.ready = true;
     if (this.muted) this.yt.mute();
+    else { this.yt.unMute(); this.yt.setVolume(100); this.checkSound(); }
     if (this.want && this.want !== this.key) this.load(this.want); else this.yt.playVideo();
+  },
+  // PC は音を出して始める。ブラウザが音つきの自動再生を止めたときは、音を消して再生し、最初の操作で音を出す
+  checkSound() {
+    clearTimeout(this.soundT);
+    const k = this.key;
+    this.soundT = setTimeout(() => {
+      if (this.muted || this.state === 1 || this.state === 3 || this.key !== k) return;
+      this.autoMuted = true; this.muted = true; this.yt.mute(); this.yt.playVideo(); syncSound();
+    }, 1800);
   },
   watch(key) {
     clearTimeout(this.stallT);
@@ -1157,7 +1167,7 @@ addEventListener('keydown', e => {
   else if (k === 'ArrowLeft') go(-1);
   else if (k === ' ' || k === 'k') { e.preventDefault(); togglePlay(); setHud(true); }
   else if (k === 'm') toggleSound();
-  else if (k === 'f') setFill(!prefs.fill);
+  else if (k === 'f') toggleFill();
   else if (k === 'i') sheetOpen ? closeSheet() : openSheet('info');
   else if (k === 'o' && coarse) setMode(prefs.mode === 'landscape' ? 'portrait' : 'landscape');
 });
@@ -1355,7 +1365,24 @@ async function openShared(id, vkey) {
 $('#bShare').addEventListener('click', share);   // a plain click, so the share sheet counts as a user action
 onTap($('#bDetail'), () => { sheetOpen === 'info' ? closeSheet() : openSheet('info'); });
 onTap($('#bSound'), toggleSound);
-onTap($('#bFill'), () => { setFill(!prefs.fill); setHud(true); });
+/* 拡大ボタンと f キーは、OS のフルスクリーンも一緒に切り替える（対応しているブラウザだけ。Esc で抜けたら拡大も戻す） */
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+function toggleFill() {
+  const on = !prefs.fill;
+  setFill(on);
+  try {
+    if (on && !fsEl()) { const r = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen; if (r) Promise.resolve(r.call(document.documentElement)).catch(() => {}); }
+    else if (!on && fsEl()) { const x = document.exitFullscreen || document.webkitExitFullscreen; if (x) Promise.resolve(x.call(document)).catch(() => {}); }
+  } catch (e) {}
+  setHud(true);
+}
+['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => { if (!fsEl() && prefs.fill) setFill(false); }));
+onTap($('#bFill'), toggleFill);
+// 音つきの自動再生が止められたときは、最初の操作のあとに音を出す
+['pointerup', 'keydown'].forEach(ev => addEventListener(ev, () => {
+  if (!P.autoMuted || !P.ready) return;
+  P.autoMuted = false; P.muted = false; P.yt.unMute(); P.yt.setVolume(100); syncSound();
+}, { capture: true, passive: true }));
 onTap($('#bInfo'), () => openSheet('info'));
 onTap($('#bOrient'), () => setMode(prefs.mode === 'landscape' ? 'portrait' : 'landscape'));
 onTap($('#bSet'), () => openSheet('settings'));
