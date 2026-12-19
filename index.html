@@ -141,7 +141,7 @@ a{color:inherit}
 #stage.muted #top.c4 #bSound span{display:none}
 #stage.muted #top.c4 #bSound{width:38px;padding:0}
 #stage.muted #bSound .on,#stage:not(.muted) #bSound .off{display:none}
-#stage.fill #bFill .out,#stage:not(.fill) #bFill .in{display:none}
+#stage.bfon #bFill .out,#stage:not(.bfon) #bFill .in{display:none}
 #stage.tall #bFill{display:none}
 #stage.narrow .chip small{display:none}
 #stage.narrow .chip{padding:0 10px}
@@ -653,6 +653,7 @@ function sizePlayer() {
   const pw = prefs.fill && !split ? Math.max(W, H * 16 / 9) : Math.min(SW, H * 16 / 9);
   ytbox.style.width = pw + 'px'; ytbox.style.height = (pw * 9 / 16) + 'px';
   stage.classList.toggle('fill', !!prefs.fill);
+  syncFillBtn();
 }
 // screen point -> stage point
 function toUI(x, y) { return rot === 90 ? { x: y, y: VW - x } : rot === -90 ? { x: VH - y, y: x } : { x, y }; }
@@ -972,7 +973,7 @@ function setMode(m) {
   else if (m === 'landscape') toast('横画面にしました', 1400);
   else toast(innerWidth > innerHeight ? '縦画面にしました。本体を縦に持つと切り替わります' : '縦画面にしました', 2400);
 }
-function setFill(on) { if (prefs.fill === on) return; prefs.fill = on; savePrefs(); sizePlayer(); toast(on ? '映像を画面いっぱいに拡大しました' : '映像全体を表示しています', 1400); }
+function setFill(on) { if (prefs.fill === on) return; prefs.fill = on; savePrefs(); sizePlayer(); syncFillBtn(); toast(on ? '映像を画面いっぱいに拡大しました' : '映像全体を表示しています', 1400); }
 
 /* ---------- filters ---------- */
 const FILTERS = [
@@ -1365,18 +1366,24 @@ async function openShared(id, vkey) {
 $('#bShare').addEventListener('click', share);   // a plain click, so the share sheet counts as a user action
 onTap($('#bDetail'), () => { sheetOpen === 'info' ? closeSheet() : openSheet('info'); });
 onTap($('#bSound'), toggleSound);
-/* 拡大ボタンと f キーは、OS のフルスクリーンも一緒に切り替える（対応しているブラウザだけ。Esc で抜けたら拡大も戻す） */
-const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+/* 拡大ボタンと f キー：PC は OS のフルスクリーンを切り替える（画角はそのまま。映像は切れずに画面いっぱいに伸びる）。
+   タッチの端末は、従来どおり映像の拡大（上下が少し切れる）を切り替える */
+function fsEl() { return document.fullscreenElement || document.webkitFullscreenElement; }
+function syncFillBtn() {
+  const on = coarse ? !!prefs.fill : !!fsEl();
+  stage.classList.toggle('bfon', on);
+  $('#bFill').setAttribute('aria-label', coarse ? '映像の拡大を切り替える' : on ? 'フルスクリーンをやめる' : 'フルスクリーンにする');
+}
 function toggleFill() {
-  const on = !prefs.fill;
-  setFill(on);
+  if (coarse) { setFill(!prefs.fill); setHud(true); return; }
   try {
-    if (on && !fsEl()) { const r = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen; if (r) Promise.resolve(r.call(document.documentElement)).catch(() => {}); }
-    else if (!on && fsEl()) { const x = document.exitFullscreen || document.webkitExitFullscreen; if (x) Promise.resolve(x.call(document)).catch(() => {}); }
+    const d = document.documentElement;
+    if (!fsEl()) { const r = d.requestFullscreen || d.webkitRequestFullscreen; if (r) Promise.resolve(r.call(d)).catch(() => {}); }
+    else { const x = document.exitFullscreen || document.webkitExitFullscreen; if (x) Promise.resolve(x.call(document)).catch(() => {}); }
   } catch (e) {}
   setHud(true);
 }
-['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => { if (!fsEl() && prefs.fill) setFill(false); }));
+['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, syncFillBtn));
 onTap($('#bFill'), toggleFill);
 // 音つきの自動再生が止められたときは、最初の操作のあとに音を出す
 ['pointerup', 'keydown'].forEach(ev => addEventListener(ev, () => {
