@@ -1,6 +1,7 @@
 // Builds data/films.json: films opening in Japan from one month before to two months after today,
 // with their YouTube trailers. Run daily by .github/workflows/films.yml with the TMDB_TOKEN secret.
 import { writeFile, readFile, mkdir } from 'node:fs/promises';
+import { lewdTitle, lewdInfo, INFO } from './clean.mjs';
 
 const TOKEN = (process.env.TMDB_TOKEN || '').trim();
 if (!TOKEN) { console.error('TMDB_TOKEN is not set'); process.exit(1); }
@@ -27,11 +28,8 @@ const JIS1 = (() => {
 })();
 const untranslated = m => !!m && m.original_language !== 'ja' && m.title === m.original_title && !/[\u3040-\u30FF]/.test(m.title || '') &&
   [...(m.title || '')].some(c => /\p{Script=Han}/u.test(c) && !JIS1.has(c));
-// - Gravure idol videos are sometimes registered as theatrical releases and carry no adult flag. A film with no genre and hardly any votes
-//   is left out when its synopsis says so, or when its only credit is one actress and it runs an hour or more. Same as cinemaladder.
-const gravure = d => !(d.genres || []).length && (d.vote_count || 0) < 5 &&
-  (/イメージ(映像|ビデオ|DVD)|グラビア|グラドル/.test(d.overview || '') ||
-   ((d.credits?.cast || []).length === 1 && d.credits.cast[0].gender === 1 && !(d.credits.crew || []).length && (d.runtime || 0) >= 60));
+// - Adult titles without TMDB's adult flag (AV, pink films, gravure idol videos) are left out by scripts/clean.mjs,
+//   a copy of worker/clean.mjs in cinemaladder. Keep the two identical.
 // - Radical look-alikes pasted into TMDB titles (the Kangxi "⼆", the supplement "⻯" as in "RYUJI ⻯⼆") become ordinary kanji.
 //   Kangxi radicals are fixed by NFKC; the supplement block is not, so the common ones are mapped by hand.
 const RAD = { '⻁': '虎', '⻄': '西', '⻆': '角', '⻑': '長', '⻘': '青', '⻝': '食', '⻣': '骨', '⻤': '鬼', '⻨': '麦', '⻩': '黄', '⻫': '斉', '⻭': '歯', '⻯': '竜', '⻲': '亀' };
@@ -135,9 +133,9 @@ for (const r of [first, ...rest]) for (const m of r.results || []) {
 const films = []; let skipped = 0, failed = 0;
 await pool(list, POOL, async m => {
   try {
-    const d = await tmdb('/movie/' + m.id, { language: LANG, append_to_response: 'videos,release_dates,credits', include_video_language: 'ja,en,null' });
+    const d = await tmdb('/movie/' + m.id, { language: LANG, append_to_response: 'videos,' + INFO, include_video_language: 'ja,en,null' });
     if (!readable(d.title) || untranslated(d)) { unreadable++; return; }
-    if (gravure(d)) { skipped++; return; }
+    if (lewdTitle(d) || lewdInfo(d)) { skipped++; console.log('left out as adult: ' + d.title); return; }
     if (!(d.overview || '').trim()) {   // no Japanese synopsis: fall back to the English one
       const en = await tmdb('/movie/' + m.id, { language: 'en-US' }).catch(() => null);
       if (en && en.overview) { d.overview = en.overview.trim(); d.ovLang = 'en'; }
